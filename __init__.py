@@ -7,7 +7,8 @@ Three observer hooks, fail-open and offline (stdlib only, no network, no pip):
   on_kanban_worker_stale_claim-> quelle "hook_kanban"
 
 Every event is written to the shared store
-``<LOCALAPPDATA>/hermes/logs/fail_guard/events.jsonl`` under the SAME lock as
+``<LOCALAPPDATA>/hermes/logs/fail_guard/events.jsonl`` (or
+``$FAIL_GUARD_HOME/events.jsonl`` when that variable is set) under the SAME lock as
 collect (``events.jsonl.lock``, ``msvcrt.locking(fd, LK_NBLCK, 1)``). The hook
 path uses exactly one lock attempt, no retry and no sleep; if the lock is busy
 or the write fails the event is dropped and counted in
@@ -55,8 +56,11 @@ META_WHITELIST = ("job_id", "task_id", "profile", "session_id", "tool_name", "st
 
 _HOME = Path(os.path.expanduser("~"))
 _APP = Path(os.environ.get("LOCALAPPDATA") or (_HOME / "AppData" / "Local")) / "hermes"
-# Fixed store location, one path for all writers (DESIGN.md §4).
-_EVENTS_PATH = _APP / "logs" / "fail_guard" / "events.jsonl"
+# One store for all writers (DESIGN.md §4). FAIL_GUARD_HOME wins over the Hermes
+# default so the harness-neutral scripts share the same events.jsonl.
+_EVENTS_PATH = ((Path(os.environ["FAIL_GUARD_HOME"]).expanduser()
+                 if os.environ.get("FAIL_GUARD_HOME") else _APP / "logs" / "fail_guard")
+                / "events.jsonl")
 
 _TZ = datetime.now().astimezone().tzinfo or timezone.utc
 

@@ -2,16 +2,15 @@
 """Fail-Guard Collector (DESIGN.md v1.5): lesende Ingest der bestehenden Fehlerquellen.
 
 Quellen (nur lesend, SQLite URI mode=ro + PRAGMA query_only=ON + busy_timeout=5000,
-nie immutable=1 - die DBs sind live):
-  cron   %LOCALAPPDATA%/hermes/cron/executions.db
-         Tabelle executions, status IN ('failed','missed','unknown')
-  kanban %LOCALAPPDATA%/hermes/kanban.db
-         Tabelle task_runs, outcome IN ('crashed','rate_limited','timed_out','gave_up')
+nie immutable=1 - die DBs sind live). Harness-neutrale Adapter, per Flag zu fuettern;
+ohne Flag wird die Quelle uebersprungen:
+  --cron-db    Tabelle executions, status IN ('failed','missed','unknown')
+  --kanban-db  Tabelle task_runs, outcome IN ('crashed','rate_limited','timed_out','gave_up')
 
-Senke (fester Speicherort fuer alle Schreiber, DESIGN.md §4):
-  %LOCALAPPDATA%/hermes/logs/fail_guard/events.jsonl
-  Zustand:     .../logs/fail_guard/ingest_state.json
-  Drop-Zaehler: .../logs/fail_guard/hook_dropped.counter
+Senke (fester Ort fuer alle Schreiber, DESIGN.md §4): events.jsonl (--events;
+Standard: $FAIL_GUARD_HOME/events.jsonl, sonst <Datenordner>/events.jsonl)
+  Zustand:      ingest_state.json neben events.jsonl (--state)
+  Drop-Zaehler: hook_dropped.counter neben events.jsonl
 
 Erfassung v1.3 = immer Vollscan (DESIGN.md §3A1):
   vollstaendiges SELECT aller passenden Zeilen; kein High-Water-Mark, keine
@@ -83,13 +82,27 @@ except ImportError:  # pragma: no cover - Nicht-Windows (nicht unterstuetzter Be
 _SCHEMA = "fail-guard-ingest/1"
 _SELBST = Path(__file__).resolve()
 _HOME = Path(os.path.expanduser("~"))
-_APP = Path(os.environ.get("LOCALAPPDATA") or (_HOME / "AppData" / "Local")) / "hermes"
-_LOGS = _APP / "logs" / "fail_guard"
 
-CRON_DB = _APP / "cron" / "executions.db"
-KANBAN_DB = _APP / "kanban.db"
-EVENTS_STD = _LOGS / "events.jsonl"
-STATE_STD = _LOGS / "ingest_state.json"
+
+def datenordner() -> Path:
+    """Harness-neutraler Datenordner (kein Harness-Name im Pfad).
+
+    Reihenfolge: $FAIL_GUARD_HOME, sonst %LOCALAPPDATA%/fail-guard (Windows),
+    sonst $XDG_DATA_HOME/fail-guard, sonst ~/.local/share/fail-guard.
+    """
+    roh = os.environ.get("FAIL_GUARD_HOME")
+    if roh:
+        return Path(roh).expanduser()
+    if os.environ.get("LOCALAPPDATA"):
+        return Path(os.environ["LOCALAPPDATA"]) / "fail-guard"
+    if os.environ.get("XDG_DATA_HOME"):
+        return Path(os.environ["XDG_DATA_HOME"]) / "fail-guard"
+    return _HOME / ".local" / "share" / "fail-guard"
+
+
+DATA_STD = datenordner()
+EVENTS_STD = DATA_STD / "events.jsonl"
+STATE_STD = DATA_STD / "ingest_state.json"
 
 CRON_STATUS = ("failed", "missed", "unknown")
 KANBAN_OUTCOME = ("crashed", "rate_limited", "timed_out", "gave_up")
@@ -674,8 +687,10 @@ def main(argv: list[str] | None = None) -> int:
         prog="fail_guard_collect",
         description="Fail-Guard: lesende Ingest aus cron/executions.db und kanban.db nach events.jsonl",
     )
-    ap.add_argument("--cron-db", default=str(CRON_DB), help=f"Cron-DB (Standard: {CRON_DB})")
-    ap.add_argument("--kanban-db", default=str(KANBAN_DB), help=f"Kanban-DB (Standard: {KANBAN_DB})")
+    ap.add_argument("--cron-db", default=None,
+                    help="Cron-DB des Adapters (ohne Angabe wird die Quelle uebersprungen)")
+    ap.add_argument("--kanban-db", default=None,
+                    help="Kanban-DB des Adapters (ohne Angabe wird die Quelle uebersprungen)")
     ap.add_argument("--events", default=str(EVENTS_STD), help=f"Ziel events.jsonl (Standard: {EVENTS_STD})")
     ap.add_argument("--state", default=str(STATE_STD), help=f"Zustand (Standard: {STATE_STD})")
     ap.add_argument("--json", action="store_true", help="maschinenlesbare Ausgabe")
@@ -700,10 +715,15 @@ def main(argv: list[str] | None = None) -> int:
     # Dedup-Sicht gilt 70 Tage: abgelaufene Eintraege deduplizieren nicht mehr.
     bekannt: set[str] = set(gesehen_bereinigen(state.get("gesehen") or {}, jetzt))
 
-    auftraege = (
-        ("cron_exec", Path(a.cron_db), sammle_cron),
-        ("kanban_run", Path(a.kanban_db), sammle_kanban),
-    )
+    auftraege = []
+    if a.cron_db:
+        auftraege.append(("cron_exec", Path(a.cron_db), sammle_cron))
+    if a.kanban_db:
+        auftraege.append(("kanban_run", Path(a.kanban_db), sammle_kanban))
+    if not auftraege:
+        print("fail_guard_collect: keine Quelle angegeben (--cron-db und/oder --kanban-db)",
+              file=sys.stderr)
+        return 1
     for name, dbpfad, sammler in auftraege:
         if not dbpfad.is_file():
             meldung = f"{name}: Datenbank fehlt: {dbpfad}"

@@ -5,6 +5,8 @@
 Event-based Fail-Guard capture as a Hermes plugin (DESIGN.md v1.6, A2).
 It writes failed tool calls and kanban worker lifecycle events to the shared
 store `logs/fail_guard/events.jsonl`; stdlib only, offline, no auto-fix.
+The core scripts under `scripts/` are harness-neutral (see "Storage and harness
+integration" below).
 
 ### Hooks
 - `post_tool_call` (observer, fail-open): suppressed only when `status` is
@@ -73,10 +75,52 @@ The repository also carries the two-stage core under `scripts/`:
   `--state`, `--out-dir`, `--tage`, `--seit`, `--bezugsdatum`, `--json`.
 - `scripts/tests/test_fail_guard.py`.
 
-Default store paths are documented relative to the Hermes data directory
-(`%LOCALAPPDATA%/hermes/...` on Windows) and can be overridden by the flags
-above. `scripts/` is the repository snapshot of the working scripts; the §4
-helpers stay a second copy on purpose (see above).
+### Storage and harness integration (harness-neutral)
+
+The core scripts know no harness. The default store is
+`$FAIL_GUARD_HOME/events.jsonl`; without that variable it is
+`%LOCALAPPDATA%/fail-guard/events.jsonl` on Windows, else
+`$XDG_DATA_HOME/fail-guard/events.jsonl` (or
+`~/.local/share/fail-guard/events.jsonl`). State (`ingest_state.json`) and the
+drop counter sit next to it. Reports default to `fail-guard/reports/` inside the
+repository. Every path has a flag: `--events`, `--state`, `--cron-db`,
+`--kanban-db`, `--out-dir`.
+
+The two source readers (`--cron-db`, `--kanban-db`) are adapters for the Hermes
+layout (`<hermes home>/cron/executions.db`, `<hermes home>/kanban.db`); without
+the flag the source is skipped.
+
+`scripts/` is the repository snapshot of the working scripts; the §4 helpers
+stay a second copy on purpose (see above).
+
+### Wiring other harnesses (examples)
+
+The store is a single NDJSON file; any harness that runs a command and hands it
+a JSON payload on stdin can feed it. The adapter command (yours, not shipped)
+maps the payload to one event line (`event_id`, `ts`, `quelle`, `referenz`,
+`objekt`, `klassen_hinweis`, `text`, `meta` - see `scripts/fail_guard_collect.py`)
+and appends it under `events.jsonl.lock`.
+
+- **Hermes** (this repository): plugin hooks `post_tool_call`,
+  `on_kanban_worker_exited`, `on_kanban_worker_stale_claim` in `__init__.py`;
+  default store `%LOCALAPPDATA%/hermes/logs/fail_guard/events.jsonl`. To share it
+  with the neutral scripts set
+  `FAIL_GUARD_HOME=%LOCALAPPDATA%\hermes\logs\fail_guard`, then run
+  `fail_guard_collect.py --cron-db <hermes home>/cron/executions.db
+  --kanban-db <hermes home>/kanban.db`.
+- **Claude Code**: hooks live in `.claude/settings.json` (project) or
+  `~/.claude/settings.json` (user); an event (e.g. `PostToolUse`) holds matcher
+  groups whose handlers are `{"type": "command", "command": "..."}`. The command
+  gets JSON on stdin with `hook_event_name`, `tool_name`, `tool_input`,
+  `tool_response`, `session_id`, `cwd`.
+- **Codex CLI**: hooks are configured in `~/.codex/hooks.json` (or inline in
+  `~/.codex/config.toml`); events include `PreToolUse`, `PostToolUse`,
+  `UserPromptSubmit`, `Stop`, `SessionStart`; the command gets the event JSON on
+  stdin. The older `notify` key in `config.toml` only fires `agent-turn-complete`.
+- **Cursor**: `.cursor/hooks.json` (project) or `~/.cursor/hooks.json` (user),
+  e.g. `{"version": 1, "hooks": {"afterFileEdit": [{"command": "..."}]}}`; events
+  include `beforeShellExecution`, `afterFileEdit`, `preToolUse`, `postToolUse`,
+  `postToolUseFailure`, `stop`; JSON on stdin.
 
 ### Tests
 Plugin tests, from the repository root `agent-fail-guard/`:
@@ -109,6 +153,8 @@ Ereignisbasierte Fail-Guard-Erfassung als Hermes-Plugin (DESIGN.md v1.6, A2).
 Schreibt fehlgeschlagene Tool-Aufrufe und
 Kanban-Worker-Lebenszyklus-Ereignisse in den gemeinsamen Store
 `logs/fail_guard/events.jsonl`; stdlib-only, offline, kein Auto-Fix.
+Die Kernskripte unter `scripts/` sind harness-neutral (siehe "Speicherorte und
+Harness-Anbindung" unten).
 
 ### Hooks
 - `post_tool_call` (Observer, fail-open): unterdrückt nur, wenn `status` exakt
@@ -179,10 +225,53 @@ Das Repo enthält zusätzlich den zweistufigen Kern unter `scripts/`:
   `--state`, `--out-dir`, `--tage`, `--seit`, `--bezugsdatum`, `--json`.
 - `scripts/tests/test_fail_guard.py`.
 
-Die Standard-Speicherpfade sind relativ zum Hermes-Datenverzeichnis dokumentiert
-(`%LOCALAPPDATA%/hermes/...` unter Windows) und per Flags überschreibbar.
+### Speicherorte und Harness-Anbindung (harness-neutral)
+
+Die Kernskripte kennen keinen Harness. Standard-Store ist
+`$FAIL_GUARD_HOME/events.jsonl`; ohne diese Variable
+`%LOCALAPPDATA%/fail-guard/events.jsonl` unter Windows, sonst
+`$XDG_DATA_HOME/fail-guard/events.jsonl` (bzw.
+`~/.local/share/fail-guard/events.jsonl`). Zustand (`ingest_state.json`) und
+Drop-Zähler liegen daneben. Reports landen standardmäßig unter
+`fail-guard/reports/` im Repo. Jeder Pfad hat einen Flag: `--events`, `--state`,
+`--cron-db`, `--kanban-db`, `--out-dir`.
+
+Die beiden Quellenleser (`--cron-db`, `--kanban-db`) sind Adapter für das
+Hermes-Layout (`<hermes home>/cron/executions.db`, `<hermes home>/kanban.db`);
+ohne Flag wird die Quelle übersprungen.
+
 `scripts/` ist die Repo-Momentaufnahme der laufenden Skripte; die §4-Helfer
 bleiben bewusst eine Zweitkopie (siehe oben).
+
+### Andere Harnesses anbinden (Beispiele)
+
+Der Store ist eine einzelne NDJSON-Datei; jeder Harness, der ein Kommando startet
+und ihm JSON auf stdin übergibt, kann ihn füttern. Der Adapter (deiner, nicht
+mitgeliefert) mappt die Nutzlast auf eine Ereigniszeile (`event_id`, `ts`,
+`quelle`, `referenz`, `objekt`, `klassen_hinweis`, `text`, `meta` - siehe
+`scripts/fail_guard_collect.py`) und hängt sie unter `events.jsonl.lock` an.
+
+- **Hermes** (dieses Repo): Plugin-Hooks `post_tool_call`,
+  `on_kanban_worker_exited`, `on_kanban_worker_stale_claim` in `__init__.py`;
+  Standard-Store `%LOCALAPPDATA%/hermes/logs/fail_guard/events.jsonl`. Damit die
+  neutralen Skripte denselben Store nutzen:
+  `FAIL_GUARD_HOME=%LOCALAPPDATA%\hermes\logs\fail_guard` setzen, dann
+  `fail_guard_collect.py --cron-db <hermes home>/cron/executions.db
+  --kanban-db <hermes home>/kanban.db`.
+- **Claude Code**: Hooks in `.claude/settings.json` (Projekt) oder
+  `~/.claude/settings.json` (Nutzer); ein Ereignis (z. B. `PostToolUse`) enthält
+  Matcher-Gruppen mit Handlern `{"type": "command", "command": "..."}`. Das
+  Kommando bekommt JSON auf stdin mit `hook_event_name`, `tool_name`,
+  `tool_input`, `tool_response`, `session_id`, `cwd`.
+- **Codex CLI**: Hooks in `~/.codex/hooks.json` (oder inline in
+  `~/.codex/config.toml`); Ereignisse u. a. `PreToolUse`, `PostToolUse`,
+  `UserPromptSubmit`, `Stop`, `SessionStart`; das Kommando bekommt das
+  Ereignis-JSON auf stdin. Der ältere Schlüssel `notify` in `config.toml` feuert
+  nur `agent-turn-complete`.
+- **Cursor**: `.cursor/hooks.json` (Projekt) oder `~/.cursor/hooks.json` (Nutzer),
+  z. B. `{"version": 1, "hooks": {"afterFileEdit": [{"command": "..."}]}}`;
+  Ereignisse u. a. `beforeShellExecution`, `afterFileEdit`, `preToolUse`,
+  `postToolUse`, `postToolUseFailure`, `stop`; JSON auf stdin.
 
 ### Testaufruf
 Plugin-Tests, aus dem Projektverzeichnis `agent-fail-guard/`:

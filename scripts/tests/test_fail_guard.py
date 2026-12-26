@@ -9,8 +9,8 @@ Zeitkonvention (Offset +01:00/+02:00 desselben Moments vergleichen identisch;
 ts ohne Offset = Maschinenzone), Redaktions-Idempotenz, Ein-Lesung mit
 lade_events-Aufrufszaehler, fremde Zeile mit Bearer im Roh-Text.
 
-Alle Fixtures liegen in temporaeren Verzeichnissen; die echten DBs unter
-%LOCALAPPDATA%/hermes werden nie geoeffnet. stdlib-only, kein Netz.
+Alle Fixtures liegen in temporaeren Verzeichnissen; der echte Store und echte
+Quell-DBs werden nie geoeffnet. stdlib-only, kein Netz.
 
 Pflichtabdeckung v1.3 §6: Vollscan-Dedup (zweiter Lauf schreibt nichts neu; alte-ts-Zeile
 wird erfasst = A1; korrigierte Zeile -> zweite Fassung = A2), gesehen-TTL 70 Tage,

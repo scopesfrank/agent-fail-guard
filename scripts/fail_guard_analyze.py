@@ -7,8 +7,9 @@ laeuft nur auf den normalisierten Werten. Redaktion (v1.5 §4): Sicherheitsnetz 
 Einlesen jeder Zeile ist idempotent - Signatur und Beispiel entstehen auf dem
 redigierten Text. Ein-Lesung (v1.5 §3B): lade_events() wird genau einmal aufgerufen.
 
-Liest events.jsonl (Fester Speicherort:
-%LOCALAPPDATA%/hermes/logs/fail_guard/events.jsonl) und schreibt
+Liest events.jsonl (Standard: $FAIL_GUARD_HOME/events.jsonl, sonst
+<Datenordner>/events.jsonl - harness-neutral, per --events ueberschreibbar) und
+schreibt
   fail-guard/reports/fail_guard_YYYY-MM-DD.md
   fail-guard/reports/fail_guard_YYYY-MM-DD.json      (Schema fail-guard-report/1)
 
@@ -83,8 +84,26 @@ from pathlib import Path
 _SELBST = Path(__file__).resolve()
 _ROOT = _SELBST.parent.parent
 _HOME = Path(os.path.expanduser("~"))
-_APP = Path(os.environ.get("LOCALAPPDATA") or (_HOME / "AppData" / "Local")) / "hermes"
-EVENTS_STD = _APP / "logs" / "fail_guard" / "events.jsonl"
+
+
+def datenordner() -> Path:
+    """Harness-neutraler Datenordner (kein Harness-Name im Pfad).
+
+    Reihenfolge: $FAIL_GUARD_HOME, sonst %LOCALAPPDATA%/fail-guard (Windows),
+    sonst $XDG_DATA_HOME/fail-guard, sonst ~/.local/share/fail-guard.
+    """
+    roh = os.environ.get("FAIL_GUARD_HOME")
+    if roh:
+        return Path(roh).expanduser()
+    if os.environ.get("LOCALAPPDATA"):
+        return Path(os.environ["LOCALAPPDATA"]) / "fail-guard"
+    if os.environ.get("XDG_DATA_HOME"):
+        return Path(os.environ["XDG_DATA_HOME"]) / "fail-guard"
+    return _HOME / ".local" / "share" / "fail-guard"
+
+
+DATA_STD = datenordner()
+EVENTS_STD = DATA_STD / "events.jsonl"
 REPORTS_STD = _ROOT / "fail-guard" / "reports"
 
 SCHEMA = "fail-guard-report/1"
