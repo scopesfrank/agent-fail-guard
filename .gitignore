@@ -16,3 +16,10 @@ build/
 coverage/
 backups/
 logs/
+
+# Fail-Guard-Laufdaten: gesammelte Ergebnisse/Reports/Ereignisse gehoeren nie ins Repo
+fail-guard/
+events.jsonl
+events.jsonl.lock
+ingest_state.json
+hook_dropped.counter
