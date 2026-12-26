@@ -71,8 +71,7 @@ The repository also carries the two-stage core under `scripts/`:
   `technique_failed`, `unclassified`), correlation, trend, previous period and
   one suggestion per class. It writes nothing but the report; flags `--events`,
   `--state`, `--out-dir`, `--tage`, `--seit`, `--bezugsdatum`, `--json`.
-- `scripts/tests/test_fail_guard.py` with the golden file
-  `scripts/tests/golden/fail_guard_report_golden.json`.
+- `scripts/tests/test_fail_guard.py`.
 
 Default store paths are documented relative to the Hermes data directory
 (`%LOCALAPPDATA%/hermes/...` on Windows) and can be overridden by the flags
@@ -178,8 +177,7 @@ Das Repo enthält zusätzlich den zweistufigen Kern unter `scripts/`:
   `technique_failed`, `unclassified`), Korrelation, Trend, Vorperiode und einen
   Vorschlag je Klasse. Schreibt nichts außer dem Report; Flags `--events`,
   `--state`, `--out-dir`, `--tage`, `--seit`, `--bezugsdatum`, `--json`.
-- `scripts/tests/test_fail_guard.py` mit der Golden-Datei
-  `scripts/tests/golden/fail_guard_report_golden.json`.
+- `scripts/tests/test_fail_guard.py`.
 
 Die Standard-Speicherpfade sind relativ zum Hermes-Datenverzeichnis dokumentiert
 (`%LOCALAPPDATA%/hermes/...` unter Windows) und per Flags überschreibbar.
