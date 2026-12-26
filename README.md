@@ -3,7 +3,6 @@
 ## English
 
 Event-based Fail-Guard capture as a Hermes plugin (DESIGN.md v1.6, A2).
-Built independently from the A2 specification, not from `hermes-pii-guard`.
 It writes failed tool calls and kanban worker lifecycle events to the shared
 store `logs/fail_guard/events.jsonl`; stdlib only, offline, no auto-fix.
 
@@ -56,21 +55,50 @@ contract, lock, drop counter) are a deliberate second copy of
 directory because it is installed into `$HERMES_HOME/plugins`. Sync duty: any
 change to the §4 contract must be applied to both files in the same change.
 
+### Core scripts
+The repository also carries the two-stage core under `scripts/`:
+
+- `scripts/fail_guard_collect.py` - stage A1, read-only ingest of the live
+  sources (`executions.db` of cron, `kanban.db`) plus the hook events the plugin
+  writes into `logs/fail_guard/events.jsonl`. Full scan with a seen view
+  (`ingest_state.json`, 70 days), retention, drop counter, written under the
+  same lock as the plugin; flags `--cron-db`, `--kanban-db`, `--events`,
+  `--state`, `--json`, `--reset-state`.
+- `scripts/fail_guard_analyze.py` - stage B, reads the store once and writes
+  `fail-guard/reports/fail_guard_YYYY-MM-DD.md` and `.json` (schema
+  `fail-guard-report/1`): signatures, classes (`quota_blocked`, `turn_cap`,
+  `contract_error`, `capability_blocked`, `gate_failed`, `hypothesis_wrong`,
+  `technique_failed`, `unclassified`), correlation, trend, previous period and
+  one suggestion per class. It writes nothing but the report; flags `--events`,
+  `--state`, `--out-dir`, `--tage`, `--seit`, `--bezugsdatum`, `--json`.
+- `scripts/tests/test_fail_guard.py` with the golden file
+  `scripts/tests/golden/fail_guard_report_golden.json`.
+
+Default store paths are documented relative to the Hermes data directory
+(`%LOCALAPPDATA%/hermes/...` on Windows) and can be overridden by the flags
+above. `scripts/` is the repository snapshot of the working scripts; the §4
+helpers stay a second copy on purpose (see above).
+
 ### Tests
-From the repository root `hermes-fail-guard/`:
+Plugin tests, from the repository root `hermes-fail-guard/`:
 
     python -m unittest discover -s tests -v
 
+Core tests, from the repository root:
+
+    python -m unittest discover -s scripts/tests -p "test_fail_guard.py" -v
+
 The integration test `test_integration_analyze_reads_plugin_and_hook_dropped_events`
-needs `scripts/fail_guard_analyze.py` beside the plugin directory and therefore
-runs only in the repository layout. In an installed copy under
-`$HERMES_HOME/plugins` it skips itself (`skipTest`, only visible with `-v`); the
-`totals.invalid_lines == 0` and `quellen.hook_dropped == 1` assertions are then
-not executed. That is a skip, not a regression.
+needs `scripts/fail_guard_analyze.py` beside the plugin directory or under
+`scripts/` inside it, and therefore runs only in the repository layout. In an
+installed copy under `$HERMES_HOME/plugins` it skips itself (`skipTest`, only
+visible with `-v`); the `totals.invalid_lines == 0` and
+`quellen.hook_dropped == 1` assertions are then not executed. That is a skip,
+not a regression.
 
 Syntax check:
 
-    python -m py_compile __init__.py
+    python -m py_compile __init__.py scripts/fail_guard_collect.py scripts/fail_guard_analyze.py
 
 ### Open point
 `__pycache__/` in `hermes-fail-guard/` and `hermes-fail-guard/tests/` is left
@@ -79,8 +107,7 @@ untouched (not part of this delivery, not cleaned up).
 ## Deutsch
 
 Ereignisbasierte Fail-Guard-Erfassung als Hermes-Plugin (DESIGN.md v1.6, A2).
-Eigenständig aus der A2-Spezifikation gebaut, nicht aus `hermes-pii-guard`
-übernommen. Schreibt fehlgeschlagene Tool-Aufrufe und
+Schreibt fehlgeschlagene Tool-Aufrufe und
 Kanban-Worker-Lebenszyklus-Ereignisse in den gemeinsamen Store
 `logs/fail_guard/events.jsonl`; stdlib-only, offline, kein Auto-Fix.
 
@@ -135,22 +162,50 @@ scripts-Verzeichnis, weil es nach `$HERMES_HOME/plugins` installiert wird.
 Synchronpflicht: Jede Änderung am §4-Vertrag muss in derselben Änderung in
 beiden Dateien nachgezogen werden.
 
+### Kernskripte
+Das Repo enthält zusätzlich den zweistufigen Kern unter `scripts/`:
+
+- `scripts/fail_guard_collect.py` - Stufe A1, lesender Ingest der Live-Quellen
+  (`executions.db` von cron, `kanban.db`) plus der Hook-Ereignisse, die das
+  Plugin in `logs/fail_guard/events.jsonl` schreibt. Vollscan mit gesehen-Sicht
+  (`ingest_state.json`, 70 Tage), Retention, Drop-Zähler, Schreiben unter
+  demselben Lock wie das Plugin; Flags `--cron-db`, `--kanban-db`, `--events`,
+  `--state`, `--json`, `--reset-state`.
+- `scripts/fail_guard_analyze.py` - Stufe B, liest den Store genau einmal und
+  schreibt `fail-guard/reports/fail_guard_YYYY-MM-DD.md` und `.json` (Schema
+  `fail-guard-report/1`): Signaturen, Klassen (`quota_blocked`, `turn_cap`,
+  `contract_error`, `capability_blocked`, `gate_failed`, `hypothesis_wrong`,
+  `technique_failed`, `unclassified`), Korrelation, Trend, Vorperiode und einen
+  Vorschlag je Klasse. Schreibt nichts außer dem Report; Flags `--events`,
+  `--state`, `--out-dir`, `--tage`, `--seit`, `--bezugsdatum`, `--json`.
+- `scripts/tests/test_fail_guard.py` mit der Golden-Datei
+  `scripts/tests/golden/fail_guard_report_golden.json`.
+
+Die Standard-Speicherpfade sind relativ zum Hermes-Datenverzeichnis dokumentiert
+(`%LOCALAPPDATA%/hermes/...` unter Windows) und per Flags überschreibbar.
+`scripts/` ist die Repo-Momentaufnahme der laufenden Skripte; die §4-Helfer
+bleiben bewusst eine Zweitkopie (siehe oben).
+
 ### Testaufruf
-Aus dem Projektverzeichnis `hermes-fail-guard/`:
+Plugin-Tests, aus dem Projektverzeichnis `hermes-fail-guard/`:
 
     python -m unittest discover -s tests -v
 
+Kern-Tests, aus dem Projektverzeichnis:
+
+    python -m unittest discover -s scripts/tests -p "test_fail_guard.py" -v
+
 Der Integrationstest `test_integration_analyze_reads_plugin_and_hook_dropped_events`
-braucht `scripts/fail_guard_analyze.py` neben dem Plugin-Verzeichnis und läuft
-daher nur in der Repo-Lage. In einer installierten Kopie unter
-`$HERMES_HOME/plugins` überspringt er sich selbst (`skipTest`, nur mit `-v`
-sichtbar); die Prüfungen `totals.invalid_lines == 0` und
+braucht `scripts/fail_guard_analyze.py` neben dem Plugin-Verzeichnis oder unter
+`scripts/` darin und läuft daher nur in der Repo-Lage. In einer installierten
+Kopie unter `$HERMES_HOME/plugins` überspringt er sich selbst (`skipTest`, nur
+mit `-v` sichtbar); die Prüfungen `totals.invalid_lines == 0` und
 `quellen.hook_dropped == 1` laufen dann nicht. Das ist ein Skip, kein
 Regressionsbefund.
 
 Syntaxprüfung:
 
-    python -m py_compile __init__.py
+    python -m py_compile __init__.py scripts/fail_guard_collect.py scripts/fail_guard_analyze.py
 
 ### Offener Punkt
 `__pycache__/` in `hermes-fail-guard/` und `hermes-fail-guard/tests/` bleibt
