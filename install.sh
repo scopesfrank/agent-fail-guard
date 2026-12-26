@@ -39,6 +39,7 @@ install_into() {
   fi
   mkdir -p "$dest/tests"
   cp "$SRC_DIR/plugin.yaml" "$SRC_DIR/__init__.py" "$SRC_DIR/README.md" "$SRC_DIR/install.sh" "$dest/"
+  [ -f "$SRC_DIR/README.de.md" ] && cp "$SRC_DIR/README.de.md" "$dest/"
   cp "$SRC_DIR"/tests/*.py "$dest/tests/"
   echo "agent-fail-guard: installed into $dest"
 }
