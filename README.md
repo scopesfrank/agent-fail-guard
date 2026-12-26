@@ -1,4 +1,4 @@
-# hermes-fail-guard
+# agent-fail-guard
 
 ## English
 
@@ -80,7 +80,7 @@ above. `scripts/` is the repository snapshot of the working scripts; the §4
 helpers stay a second copy on purpose (see above).
 
 ### Tests
-Plugin tests, from the repository root `hermes-fail-guard/`:
+Plugin tests, from the repository root `agent-fail-guard/`:
 
     python -m unittest discover -s tests -v
 
@@ -101,7 +101,7 @@ Syntax check:
     python -m py_compile __init__.py scripts/fail_guard_collect.py scripts/fail_guard_analyze.py
 
 ### Open point
-`__pycache__/` in `hermes-fail-guard/` and `hermes-fail-guard/tests/` is left
+`__pycache__/` in `agent-fail-guard/` and `agent-fail-guard/tests/` is left
 untouched (not part of this delivery, not cleaned up).
 
 ## Deutsch
@@ -187,7 +187,7 @@ Die Standard-Speicherpfade sind relativ zum Hermes-Datenverzeichnis dokumentiert
 bleiben bewusst eine Zweitkopie (siehe oben).
 
 ### Testaufruf
-Plugin-Tests, aus dem Projektverzeichnis `hermes-fail-guard/`:
+Plugin-Tests, aus dem Projektverzeichnis `agent-fail-guard/`:
 
     python -m unittest discover -s tests -v
 
@@ -208,5 +208,5 @@ Syntaxprüfung:
     python -m py_compile __init__.py scripts/fail_guard_collect.py scripts/fail_guard_analyze.py
 
 ### Offener Punkt
-`__pycache__/` in `hermes-fail-guard/` und `hermes-fail-guard/tests/` bleibt
+`__pycache__/` in `agent-fail-guard/` und `agent-fail-guard/tests/` bleibt
 unangetastet (nicht Teil dieser Lieferung, nicht aufgeräumt).

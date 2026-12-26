@@ -1,4 +1,4 @@
-# hermes-fail-guard - lokales Repo
+# agent-fail-guard - lokales Repo
 __pycache__/
 *.py[cod]
 .pytest_cache/

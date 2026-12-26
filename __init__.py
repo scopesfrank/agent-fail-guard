@@ -42,7 +42,7 @@ try:  # Windows lock, single mechanism (DESIGN.md §4)
 except ImportError:  # pragma: no cover - Hermes runs on Windows here
     msvcrt = None
 
-log = logging.getLogger("hermes-fail-guard")
+log = logging.getLogger("agent-fail-guard")
 
 TEXT_MAX = 500
 ZEILE_MAX_BYTES = 64 * 1024
@@ -302,7 +302,7 @@ def _hook_append(events_pfad: Path, event: dict, *, session_id: str = "") -> boo
             _append(events_pfad, [event])
         return True
     except Exception as exc:  # lock busy, write error or any other failure -> drop
-        log.debug("hermes-fail-guard: Drop statt Verlust: %s", exc)
+        log.debug("agent-fail-guard: Drop statt Verlust: %s", exc)
         _drop_zaehlen(zp, moment)
         return False
 
@@ -344,7 +344,7 @@ def _on_post_tool_call(**kwargs: object) -> None:
         )
         _hook_append(_events_pfad(), event, session_id=session_id)
     except Exception as exc:  # observer must never block the caller
-        log.debug("hermes-fail-guard: post_tool_call Hook-Fehler: %s", exc)
+        log.debug("agent-fail-guard: post_tool_call Hook-Fehler: %s", exc)
     return None
 
 
@@ -373,7 +373,7 @@ def _on_kanban_worker_exited(**kwargs: object) -> None:
         )
         _hook_append(_events_pfad(), event, session_id=task_id)
     except Exception as exc:
-        log.debug("hermes-fail-guard: on_kanban_worker_exited Hook-Fehler: %s", exc)
+        log.debug("agent-fail-guard: on_kanban_worker_exited Hook-Fehler: %s", exc)
     return None
 
 
@@ -401,7 +401,7 @@ def _on_kanban_worker_stale_claim(**kwargs: object) -> None:
         )
         _hook_append(_events_pfad(), event, session_id=task_id)
     except Exception as exc:
-        log.debug("hermes-fail-guard: on_kanban_worker_stale_claim Hook-Fehler: %s", exc)
+        log.debug("agent-fail-guard: on_kanban_worker_stale_claim Hook-Fehler: %s", exc)
     return None
 
 
@@ -416,4 +416,4 @@ def register(ctx: object) -> None:
         try:
             ctx.register_hook(name, callback)
         except Exception as exc:
-            log.warning("hermes-fail-guard: Hook %s nicht registriert: %s", name, exc)
+            log.warning("agent-fail-guard: Hook %s nicht registriert: %s", name, exc)

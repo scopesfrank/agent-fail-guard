@@ -1,4 +1,4 @@
-"""Tests for the hermes-fail-guard plugin (DESIGN.md v1.6, A2).
+"""Tests for the agent-fail-guard plugin (DESIGN.md v1.6, A2).
 
 Stdlib only. The plugin is loaded from the parent directory by path, because
 the project directory name contains a hyphen. Every test runs against a temp
