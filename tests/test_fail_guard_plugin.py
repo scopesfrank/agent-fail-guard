@@ -317,7 +317,9 @@ class FailGuardPluginTest(unittest.TestCase):
 
     # --- Integration: Plugin-Events -> analyze (nur lesend) ----------------
     def test_integration_analyze_reads_plugin_and_hook_dropped_events(self):
-        analyze = PLUGIN_DIR.parent / "scripts" / "fail_guard_analyze.py"
+        analyze = PLUGIN_DIR / "scripts" / "fail_guard_analyze.py"
+        if not analyze.is_file():
+            analyze = PLUGIN_DIR.parent / "scripts" / "fail_guard_analyze.py"
         if not analyze.is_file():
             self.skipTest(f"fail_guard_analyze.py not found next to the plugin: {analyze}")
         fd = self.hold_lock()
