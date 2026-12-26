@@ -1,0 +1,18 @@
+# hermes-fail-guard - lokales Repo
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.bak
+*.bak-*
+.env
+*.key
+*.pem
+*.sqlite
+*.db
+dist/
+build/
+coverage/
+backups/
+logs/

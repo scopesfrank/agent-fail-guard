@@ -1,0 +1,8 @@
+name: hermes-fail-guard
+version: "1.0.0"
+description: "Fail-Guard observer hooks: writes failed tool calls and kanban worker exits to the shared fail-guard events store under the collect lock (fail-open)."
+author: "Frank Scotti"
+provides_hooks:
+  - post_tool_call
+  - on_kanban_worker_exited
+  - on_kanban_worker_stale_claim
