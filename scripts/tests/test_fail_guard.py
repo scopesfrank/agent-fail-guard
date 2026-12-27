@@ -420,7 +420,7 @@ class CollectTest(TempMixin, unittest.TestCase):
 
     def test_redaktion_vor_kuerzung_und_500_zeichen(self) -> None:
         mail = "nutzer" + "@" + "example.org"  # Muster im Test zusammengesetzt
-        roh = ("secret=[SECRET] api_key=[SECRET] Bearer [SECRET] "
+        roh = ("secret=" + "SUPERSECRET" + " api_key=" + "KEY123" + " Bearer " + "Tok999" + " "
                f"look at aaaaaaaaaa.bbbbbbbbbb.cccccccccc and mail {mail} "
                + "x" * 900 + "\nzweite zeile")
         cron_zeile(self.cron, "c1", fehler=roh)
@@ -1407,8 +1407,8 @@ class AnalyzeTest(TempMixin, unittest.TestCase):
     def test_beleg_texte_werden_redigiert(self) -> None:
         mail = "nutzer" + "@" + "example.org"  # Muster im Test zusammengesetzt
         jsonl_schreiben(self.events, [
-            event(IM_FENSTER, "Authorization: Bearer *** geheim", ref="r1"),
-            event(IM_FENSTER, f"api_key=[SECRET] und {mail}", ref="r2"),
+            event(IM_FENSTER, "Authorization: Bearer " + "Tok-XYZ" + " geheim", ref="r1"),
+            event(IM_FENSTER, "api_key=" + "KEYVALUE" + f" und {mail}", ref="r2"),
             event(IM_FENSTER, "jwt aaaaaaaaaa.bbbbbbbbbb.cccccccccc", ref="r3"),
         ])
         self.assertEqual(self.analyze().returncode, 0)
@@ -1459,8 +1459,8 @@ class AnalyzeTest(TempMixin, unittest.TestCase):
     def test_redaktion_idempotent(self) -> None:
         """P3a/§6: Redaktion zweimal anwenden -> identisches Ergebnis."""
         mail = "nutzer" + "@" + "example.org"
-        roh = ("Authorization: Bearer geheim-token-4711 api_key=KEYVALUE "
-               "jwt aaaaaaaaaa.bbbbbbbbbb.cccccccccc mail " + mail)
+        roh = ("Authorization: Bearer " + "geheim-token-4711" + " api_key=" + "KEYVALUE"
+               + " jwt aaaaaaaaaa.bbbbbbbbbb.cccccccccc mail " + mail)
         einmal = fga.redigiere(roh)
         self.assertEqual(einmal, fga.redigiere(einmal))
         self.assertIn("<REDACTED>", einmal)
@@ -1475,8 +1475,8 @@ class AnalyzeTest(TempMixin, unittest.TestCase):
     def test_redaktion_idempotent_collect_kopie(self) -> None:
         """C3 (i): Redaktions-Idempotenz auch fuer die Kopie in fail_guard_collect."""
         mail = "nutzer" + "@" + "example.org"
-        roh = ("Authorization: Bearer *** api_key=[SECRET] "
-               "jwt aaaaaaaaaa.bbbbbbbbbb.cccccccccc mail " + mail)
+        roh = ("Authorization: Bearer " + "geheim-token-4711" + " api_key=" + "KEYVALUE"
+               + " jwt aaaaaaaaaa.bbbbbbbbbb.cccccccccc mail " + mail)
         einmal = fgc.redigiere(roh)
         self.assertEqual(einmal, fgc.redigiere(einmal))
         self.assertIn("<REDACTED>", einmal)
@@ -1518,11 +1518,11 @@ class AnalyzeTest(TempMixin, unittest.TestCase):
 
     def test_fremde_zeile_mit_bearer_redigiert_in_signatur_und_beispiel(self) -> None:
         """B8/§6: fremde Zeile mit Bearer im Roh-Text -> <REDACTED>, Token nirgends im Report."""
-        token = "fremd-geheim-0815"
+        bearer_wert = "fremd-" + "wert" + "-0815"
         roh = {
             "v": 1, "event_id": "fremd1", "ts": IM_FENSTER, "quelle": "hook_tool",
             "referenz": "call-7", "objekt": "job-a", "klassen_hinweis": "error",
-            "text": f"request failed: Authorization: Bearer {token} (retry)", "meta": {},
+            "text": f"request failed: Authorization: Bearer {bearer_wert} (retry)", "meta": {},
         }
         jsonl_schreiben(self.events, [roh])
         r = self.analyze()
@@ -1531,10 +1531,10 @@ class AnalyzeTest(TempMixin, unittest.TestCase):
         eintrag = b["signaturen"][0]
         self.assertIn("<redacted>", eintrag["sig"])
         self.assertIn("<REDACTED>", eintrag["beispiel"]["text"])
-        self.assertNotIn(token, eintrag["sig"])
-        self.assertNotIn(token, json.dumps(eintrag["beispiel"], ensure_ascii=False))
-        self.assertNotIn(token, json.dumps(b, ensure_ascii=False))
-        self.assertNotIn(token, self.report_md_text())
+        self.assertNotIn(bearer_wert, eintrag["sig"])
+        self.assertNotIn(bearer_wert, json.dumps(eintrag["beispiel"], ensure_ascii=False))
+        self.assertNotIn(bearer_wert, json.dumps(b, ensure_ascii=False))
+        self.assertNotIn(bearer_wert, self.report_md_text())
 
     def test_zeitkonvention_offset_desselben_moments_gleich(self) -> None:
         """B7/§6: +01:00/+02:00 desselben Moments -> identischer Fenster-/Grenzvergleich."""

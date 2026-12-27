@@ -150,7 +150,7 @@ VORSCHLAEGE = {
     "gate_failed": "Messwert/Schwellwert oder Auftrag pruefen.",
     "technique_failed": "Max. zwei variierte Versuche (§4), sonst Alternative/Eskalation.",
     "hypothesis_wrong": "Erkenntnis notieren, kein Fix.",
-    "unclassified": "Kandidat fuer den woechentlichen Modell-Lauf (@debuggy, nur lesend).",
+    "unclassified": "Kandidat fuer den woechentlichen Modell-Lauf (nur lesend).",
 }
 TURN_CAP_OUTCOME_ZUSATZ = (" Zusaetzlich (outcome_basiert): Infrastruktur-Timeout pruefen "
                            "(Wochenlauf).")
