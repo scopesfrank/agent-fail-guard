@@ -61,7 +61,7 @@ Synchronpflicht: Jede Änderung am §4-Vertrag muss in derselben Änderung in
 beiden Dateien nachgezogen werden.
 
 ### Kernskripte
-Das Repo enthält zusätzlich den zweistufigen Kern unter `scripts/`:
+Das Repo enthält zusätzlich den dreistufigen Kern unter `scripts/`:
 
 - `scripts/fail_guard_collect.py` - Stufe A1, lesender Ingest der Live-Quellen
   (`executions.db` von cron, `kanban.db`) plus der Hook-Ereignisse, die das
@@ -76,7 +76,72 @@ Das Repo enthält zusätzlich den zweistufigen Kern unter `scripts/`:
   `technique_failed`, `unclassified`), Korrelation, Trend, Vorperiode und einen
   Vorschlag je Klasse. Schreibt nichts außer dem Report; Flags `--events`,
   `--state`, `--out-dir`, `--tage`, `--seit`, `--bezugsdatum`, `--json`.
-- `scripts/tests/test_fail_guard.py`.
+- `scripts/fail_guard_wiki.py` - Stufe C, macht freigegebene Report-Signaturen
+  zu Wiki-Seiten und leitet `decisions.jsonl` ab (siehe "Stufe C" unten); Flags
+  `--report`, `--wiki`, `--approvals`, `--decisions`, `--apply`, `--active`,
+  `--scope`, `--text`, `--limit`, `--today`.
+- `scripts/tests/test_fail_guard.py` und `scripts/tests/test_fail_guard_wiki.py`.
+
+### Stufe C: freigegebene Erkenntnisse im Wiki
+
+`scripts/fail_guard_wiki.py` legt je freigegebener Signatur eine Wiki-Seite an,
+dazu eine Indexseite und eine abgeleitete `decisions.jsonl`. Ohne `--apply` gibt
+das Skript nur eine Vorschau aus (neu, unverändert, übersprungen, Kandidat) und
+schreibt nichts.
+
+Flags: `--report <json>` (Pflicht außer bei `--active`), `--wiki <dir>`
+(Zielordner der Seiten, z. B. `memory/default` des Wikis), `--approvals <path>`,
+`--decisions <path>` (JSONL; Standard `decisions.jsonl` neben `--approvals`),
+`--apply`, `--active [--scope global|project:<name>] [--text "<Fehlertext>"]
+[--limit N, Standard 3]`, `--today YYYY-MM-DD` (Tests/Determinismus, Standard
+heute). Exitcodes wie Stufe B: 0 ok, 1 Eingabefehler, 2 Werkzeugfehler.
+
+`approvals.json`:
+`{"signatures": {"<sig>": {"approved_at": "YYYY-MM-DD", "note": "..."}}}`.
+Optional je Eintrag: `shelf_life` (`durable`|`dated`), `ttl_days`, `scope`
+(`global`|`project:<name>`), `statement` (Standard: die Signatur). Nicht
+gelistete Signaturen werden nicht geschrieben und im Laufbericht als Kandidaten
+gezählt.
+
+Shelf-Life (deterministisch, first-match): 1 Override im Approval-Eintrag;
+2 `quota_blocked` -> dated, 7 Tage; 3 `gate_failed` -> dated, 30 Tage;
+4 Textsignal in Signatur oder Statement (Ziffer, ISO-Datum, Version `x.y`,
+credit/quota/kontingent/guthaben, Modellname mit `/`, Port, Pfad) -> dated,
+14 Tage; 5 `contract_error`, `capability_blocked`, `hypothesis_wrong`,
+`technique_failed` -> durable; 6 alles andere nur mit Override, sonst
+übersprungen und gemeldet. Dated: `expires_at = approved_at + ttl_days`,
+`review_interval_days = ttl_days`. Durable: `ttl_days` null, `expires_at` null,
+`review_interval_days` 365.
+
+Jede Seite heißt `fail-guard-<slug>.md` in `--wiki` (Slug aus der Signatur:
+klein, Nicht-Alphanumerisches zu `-`, Mehrfachstriche zusammengezogen, höchstens
+48 Zeichen; bei Slug-Kollision 8 Hex aus `sha256(sig)` angehängt). Frontmatter:
+`title` (ohne Zeichen aus `<>:"/\|?*#`), `spine: memory`, `type: memory`,
+`status: verified`, `owner: default`, `source: fail-guard`, `last_verified`,
+`review_interval_days`, `tags: [fail-guard, <class>]`, `signature`, `class`,
+`shelf_life`, `expires_at`, `approved_at`, `report` (Dateistamm des Reports),
+`event_ids` falls im Report vorhanden. Body: `## Regel` (Statement),
+`## Vorschlag` (Vorschlag der Klasse aus dem Report), `## Belege` (Signatur,
+Klasse, Anzahl, Quellen), `## Historie` (nur anhängend:
+`- **YYYY-MM-DD**: freigegeben (note)`). Die Indexseite
+`fail-guard-erkenntnisse.md` listet `- [[fail-guard-<slug>]] - <Statement>`
+nach Signatur sortiert. Zweimal angewendet ändert der zweite Lauf nichts.
+
+`decisions.jsonl` ist abgeleitet und wird nie von Hand gepflegt: eine Zeile je
+freigegebener Signatur mit `id`, `signature`, `statement`, `class`, `scope`,
+`expires_at`, `ttl_days`, `approved_at`, `wiki` (relativer Pfad
+`memory/default/fail-guard-<slug>.md`), `occurrences`, `event_ids`. Bei jedem
+`--apply` wird die ganze Datei neu geschrieben, sortiert nach `id`, ohne
+Duplikate. Freigaben aus früheren Läufen, die nicht mehr im Report stehen,
+bleiben erhalten, solange ihre Freigabe existiert.
+
+Abfrage: `--active` liest `decisions.jsonl`, behält Einträge, deren `expires_at`
+null oder später als `--today` ist und deren Scope `global` oder der angefragte
+`--scope` ist, filtert `--text` über Stichwort-Überlappung (Signatur +
+Statement, kleingeschrieben, Wörter ab 4 Zeichen) und gibt höchstens `--limit`
+Zeilen als `id | signature | statement | scope | expires_at` aus. Exit 0 auch
+bei 0 Treffern. Tests laufen nur in temporären Verzeichnissen; der echte
+Wiki-Ordner wird von der Testsuite nie beschrieben.
 
 ### Speicherorte und Harness-Anbindung (harness-neutral)
 
@@ -134,6 +199,7 @@ Plugin-Tests, aus dem Projektverzeichnis `agent-fail-guard/`:
 Kern-Tests, aus dem Projektverzeichnis:
 
     python -m unittest discover -s scripts/tests -p "test_fail_guard.py" -v
+    python -m unittest scripts/tests/test_fail_guard_wiki.py -v
 
 Der Integrationstest `test_integration_analyze_reads_plugin_and_hook_dropped_events`
 braucht `scripts/fail_guard_analyze.py` neben dem Plugin-Verzeichnis oder unter
@@ -145,7 +211,7 @@ Regressionsbefund.
 
 Syntaxprüfung:
 
-    python -m py_compile __init__.py scripts/fail_guard_collect.py scripts/fail_guard_analyze.py
+    python -m py_compile __init__.py scripts/fail_guard_collect.py scripts/fail_guard_analyze.py scripts/fail_guard_wiki.py
 
 ### Offener Punkt
 `__pycache__/` in `agent-fail-guard/` und `agent-fail-guard/tests/` bleibt

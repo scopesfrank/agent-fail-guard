@@ -58,7 +58,7 @@ directory because it is installed into `$HERMES_HOME/plugins`. Sync duty: any
 change to the §4 contract must be applied to both files in the same change.
 
 ### Core scripts
-The repository also carries the two-stage core under `scripts/`:
+The repository also carries the three-stage core under `scripts/`:
 
 - `scripts/fail_guard_collect.py` - stage A1, read-only ingest of the live
   sources (`executions.db` of cron, `kanban.db`) plus the hook events the plugin
@@ -73,7 +73,72 @@ The repository also carries the two-stage core under `scripts/`:
   `technique_failed`, `unclassified`), correlation, trend, previous period and
   one suggestion per class. It writes nothing but the report; flags `--events`,
   `--state`, `--out-dir`, `--tage`, `--seit`, `--bezugsdatum`, `--json`.
-- `scripts/tests/test_fail_guard.py`.
+- `scripts/fail_guard_wiki.py` - stage C, turns approved report signatures into
+  wiki pages and derives `decisions.jsonl` (see "Stage C" below); flags
+  `--report`, `--wiki`, `--approvals`, `--decisions`, `--apply`, `--active`,
+  `--scope`, `--text`, `--limit`, `--today`.
+- `scripts/tests/test_fail_guard.py` and `scripts/tests/test_fail_guard_wiki.py`.
+
+### Stage C: approved findings in the wiki
+
+`scripts/fail_guard_wiki.py` writes one wiki page per approved signature plus
+an index page and a derived `decisions.jsonl`. Without `--apply` it prints a
+preview (what would be new, unchanged, skipped, candidate) and writes nothing.
+
+Flags: `--report <json>` (required unless `--active`), `--wiki <dir>` (target
+folder for the pages, e.g. `memory/default` of the wiki), `--approvals <path>`,
+`--decisions <path>` (JSONL; default `decisions.jsonl` next to
+`--approvals`), `--apply`, `--active [--scope global|project:<name>]
+[--text "<error text>"] [--limit N, default 3]`, `--today YYYY-MM-DD` (tests
+and determinism, default today). Exit codes as in stage B: 0 ok, 1 input
+error, 2 tool error.
+
+`approvals.json` has the shape
+`{"signatures": {"<sig>": {"approved_at": "YYYY-MM-DD", "note": "..."}}}`.
+Optional per entry: `shelf_life` (`durable`|`dated`), `ttl_days`, `scope`
+(`global`|`project:<name>`), `statement` (defaults to the signature).
+Signatures not listed are not written and are counted as candidates in the run
+report.
+
+Shelf life (deterministic, first match): 1 approval override; 2 `quota_blocked`
+-> dated, 7 days; 3 `gate_failed` -> dated, 30 days; 4 text signal in signature
+or statement (digit, ISO date, version `x.y`, credit/quota/kontingent/guthaben,
+model name with `/`, port, path) -> dated, 14 days; 5 `contract_error`,
+`capability_blocked`, `hypothesis_wrong`, `technique_failed` -> durable; 6
+anything else only with an override, otherwise skipped and reported. Dated:
+`expires_at = approved_at + ttl_days`, `review_interval_days = ttl_days`.
+Durable: `ttl_days` null, `expires_at` null, `review_interval_days` 365.
+
+Each page is `fail-guard-<slug>.md` in `--wiki` (slug from the signature,
+lowercased, non-alphanumeric to `-`, collapsed, 48 characters max; on slug
+collision 8 hex of `sha256(sig)` are appended). Frontmatter: `title` (no
+characters from `<>:"/\|?*#`), `spine: memory`, `type: memory`,
+`status: verified`, `owner: default`, `source: fail-guard`, `last_verified`,
+`review_interval_days`, `tags: [fail-guard, <class>]`, `signature`, `class`,
+`shelf_life`, `expires_at`, `approved_at`, `report` (file stem of the report),
+`event_ids` when present in the report. Body sections: `## Regel` (statement),
+`## Vorschlag` (suggestion for the class from the report), `## Belege` (signature,
+class, count, sources), `## Historie` (append-only
+`- **YYYY-MM-DD**: freigegeben (note)`). The index page
+`fail-guard-erkenntnisse.md` lists `- [[fail-guard-<slug>]] - <statement>`
+sorted by signature. Applying the same input twice changes nothing on the
+second run.
+
+`decisions.jsonl` is derived and never edited by hand: one line per approved
+signature with `id`, `signature`, `statement`, `class`, `scope`, `expires_at`,
+`ttl_days`, `approved_at`, `wiki` (relative path
+`memory/default/fail-guard-<slug>.md`), `occurrences`, `event_ids`. On every
+`--apply` the whole file is rebuilt, sorted by `id`, without duplicates.
+Approved signatures from earlier runs that are no longer in the report are
+kept as long as their approval exists.
+
+Query: `--active` reads `decisions.jsonl`, keeps entries where `expires_at` is
+null or later than `--today` and whose scope is `global` or equals the requested
+`--scope`, filters `--text` by keyword overlap (signature + statement,
+lowercased, words of 4+ characters) and prints at most `--limit` lines of
+`id | signature | statement | scope | expires_at`. Exit 0 also with zero hits.
+Tests only work in temporary directories; the real wiki folder is never
+written by the test suite.
 
 ### Storage and harness integration (harness-neutral)
 
@@ -130,6 +195,7 @@ Plugin tests, from the repository root `agent-fail-guard/`:
 Core tests, from the repository root:
 
     python -m unittest discover -s scripts/tests -p "test_fail_guard.py" -v
+    python -m unittest scripts/tests/test_fail_guard_wiki.py -v
 
 The integration test `test_integration_analyze_reads_plugin_and_hook_dropped_events`
 needs `scripts/fail_guard_analyze.py` beside the plugin directory or under
@@ -141,7 +207,7 @@ not a regression.
 
 Syntax check:
 
-    python -m py_compile __init__.py scripts/fail_guard_collect.py scripts/fail_guard_analyze.py
+    python -m py_compile __init__.py scripts/fail_guard_collect.py scripts/fail_guard_analyze.py scripts/fail_guard_wiki.py
 
 ### Open point
 `__pycache__/` in `agent-fail-guard/` and `agent-fail-guard/tests/` is left
